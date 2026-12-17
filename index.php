@@ -188,8 +188,7 @@ $products = $stmt->fetchAll();
         <h1 class="hero-title">Adorn Yourself In Elegance</h1>
 
         <div class="hero-banner-wrap">
-            <!-- Apni custom hero image lagani ho to src="assets/img/hero.jpg" kar dein -->
-            <img src="https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=1400&q=80" alt="Permanent Gold Bracelets">
+            <img src="assets/images/website%20image%201.jpeg" alt="Permanent Gold Bracelets">
         </div>
 
         <div class="hero-meta-bar">
@@ -206,9 +205,8 @@ $products = $stmt->fetchAll();
             <div class="col-lg-6">
                 <div class="overlap-grid">
                     <div class="overlap-frame"></div>
-                    <!-- Apni images lagani hon to src change kar lein -->
-                    <img src="https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=800&q=80" class="overlap-img-1" alt="Gold Necklace and Bracelet">
-                    <img src="https://images.unsplash.com/photo-1602173574767-37ac01994b2a?auto=format&fit=crop&w=800&q=80" class="overlap-img-2" alt="Dainty Permanent Chain">
+                    <img src="assets/images/Gemini_Generated_Image_9ptolz9ptolz9pto.jpeg" class="overlap-img-1" alt="Amora Choose Your Charms">
+                    <img src="assets/images/website%20image2.jpeg" class="overlap-img-2" alt="Layered Gold Permanent Bracelets">
                 </div>
             </div>
             <div class="col-lg-6 ps-lg-5">

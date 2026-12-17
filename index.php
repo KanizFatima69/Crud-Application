@@ -1,289 +1,266 @@
 <?php
 require_once __DIR__ . '/config/db.php';
 
-$stmt = $pdo->query("SELECT * FROM products WHERE status != 'Discontinued' ORDER BY created_at DESC");
-$products = $stmt->fetchAll();
+if (empty($_SESSION['admin_id'])) {
+    header('Location: login.php');
+    exit;
+}
+
+$products = [];
+if ($pdo) {
+    $stmt = $pdo->query("SELECT * FROM products ORDER BY id DESC");
+    $products = $stmt->fetchAll();
+}
+
+// Dashboard KPI Metrics
+$totalItems = count($products);
+$totalStock = 0;
+$lowStockCount = 0;
+$inventoryValue = 0;
+foreach ($products as $p) {
+    $totalStock += (int)$p['stock_qty'];
+    $inventoryValue += ((float)$p['price'] * (int)$p['stock_qty']);
+    if ($p['status'] === 'Low Stock') {
+        $lowStockCount++;
+    }
+}
+
+$msg = $_GET['msg'] ?? '';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Amora Jewels | Adorn Yourself In Elegance</title>
+    <title>Vault Dashboard | Amora Jewels</title>
     <link rel="stylesheet" href="assets/css/bootstrap.min.css">
-    <style>
-        :root {
-            --cream-bg: #F9F0E6;
-            --cream-soft: #FDF8F2;
-            --espresso: #3B281E;
-            --espresso-muted: #6E5546;
-            --gold: #C69C43;
-            --gold-dark: #A67C2E;
-            --border-sand: #E6D5C3;
-        }
-        body {
-            background-color: var(--cream-bg);
-            color: var(--espresso);
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            overflow-x: hidden;
-        }
-        .serif-font {
-            font-family: Georgia, 'Times New Roman', serif;
-        }
-        /* Navbar */
-        .serenity-nav {
-            background-color: var(--cream-bg);
-            padding: 1.5rem 0;
-        }
-        .brand-mark {
-            font-family: Georgia, 'Times New Roman', serif;
-            font-style: italic;
-            font-size: 1.4rem;
-            color: var(--espresso);
-            text-decoration: none;
-            letter-spacing: 0.5px;
-        }
-        .nav-link-custom {
-            color: var(--espresso);
-            text-decoration: none;
-            font-size: 0.85rem;
-            letter-spacing: 0.5px;
-            transition: color 0.2s;
-        }
-        .nav-link-custom:hover {
-            color: var(--gold-dark);
-        }
-        /* Hero */
-        .hero-section {
-            padding: 2.5rem 0 4rem;
-            text-align: center;
-        }
-        .hero-sub {
-            font-family: Georgia, 'Times New Roman', serif;
-            font-style: italic;
-            font-size: 1.5rem;
-            color: var(--espresso);
-            margin-bottom: 0.25rem;
-        }
-        .hero-title {
-            font-family: Georgia, 'Times New Roman', serif;
-            font-size: clamp(2.2rem, 5vw, 3.6rem);
-            font-weight: 400;
-            color: var(--espresso);
-            margin-bottom: 2.2rem;
-            letter-spacing: -0.5px;
-        }
-        .hero-banner-wrap {
-            position: relative;
-            width: 100%;
-            height: 400px;
-            overflow: hidden;
-            background-color: #E8D7C3;
-        }
-        .hero-banner-wrap img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-        .hero-meta-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding-top: 1rem;
-            font-size: 0.85rem;
-            color: var(--espresso-muted);
-        }
-        .link-arrow {
-            color: var(--espresso);
-            text-decoration: none;
-            font-weight: 500;
-            font-size: 0.88rem;
-            border-bottom: 1px solid var(--gold);
-            padding-bottom: 2px;
-            transition: color 0.2s;
-        }
-        .link-arrow:hover {
-            color: var(--gold-dark);
-        }
-        /* Overlapping Image Editorial Section */
-        .editorial-section {
-            padding: 5rem 0;
-        }
-        .overlap-grid {
-            position: relative;
-            min-height: 380px;
-        }
-        .overlap-img-1 {
-            width: 68%;
-            height: 290px;
-            object-fit: cover;
-            box-shadow: 0 12px 30px rgba(59, 40, 30, 0.08);
-        }
-        .overlap-img-2 {
-            position: absolute;
-            right: 4%;
-            bottom: 0;
-            width: 55%;
-            height: 230px;
-            object-fit: cover;
-            border: 8px solid var(--cream-bg);
-            box-shadow: 0 12px 30px rgba(59, 40, 30, 0.12);
-        }
-        .overlap-frame {
-            position: absolute;
-            left: 18%;
-            bottom: 20px;
-            width: 60%;
-            height: 200px;
-            border: 1px solid var(--border-sand);
-            z-index: -1;
-        }
-        /* Product Cards */
-        .product-card {
-            background-color: var(--cream-soft);
-            border: 1px solid var(--border-sand);
-            transition: transform 0.25s ease, box-shadow 0.25s ease;
-        }
-        .product-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 12px 24px rgba(59, 40, 30, 0.08);
-        }
-        .product-price {
-            font-family: Georgia, 'Times New Roman', serif;
-            color: var(--gold-dark);
-            font-size: 1.35rem;
-        }
-        /* Footer */
-        .serenity-footer {
-            background-color: #6B5141;
-            color: #F3E6D8;
-            padding: 2.5rem 0;
-        }
-    </style>
+    <link rel="stylesheet" href="assets/css/dataTables.bootstrap5.min.css">
 </head>
-<body class="d-flex flex-column min-vh-100">
+<body style="background-color: #FAF6F0; color: #241C15;">
 
-<!-- Minimal Top Navbar -->
-<nav class="serenity-nav">
-    <div class="container d-flex justify-content-between align-items-center">
-        <a href="index.php" class="brand-mark">Amora Jewels</a>
-        <div class="d-flex align-items-center gap-4">
-            <a href="#home" class="nav-link-custom d-none d-md-inline">Home</a>
-            <a href="#about" class="nav-link-custom d-none d-md-inline">About Us</a>
-            <a href="#collection" class="nav-link-custom d-none d-md-inline">Collection</a>
-            <?php if (!empty($_SESSION['admin_id'])): ?>
-                <a href="admin.php" class="nav-link-custom fw-semibold" style="color: var(--gold-dark);">Dashboard</a>
-                <a href="logout.php" class="btn btn-sm rounded-0 px-3" style="background-color: var(--espresso); color: var(--cream-bg); font-size: 0.78rem;">Logout</a>
-            <?php else: ?>
-                <a href="login.php" class="btn btn-sm rounded-0 px-3" style="border: 1px solid var(--gold); color: var(--espresso); font-size: 0.78rem;">Admin Portal</a>
-            <?php endif; ?>
+<nav class="navbar navbar-expand-lg py-3" style="background-color: #1E1712; border-bottom: 2px solid #D4AF37;">
+    <div class="container-fluid px-4">
+        <a class="navbar-brand" href="admin.php" style="font-family: Georgia, 'Times New Roman', serif; color: #D4AF37; letter-spacing: 3px; font-size: 1.15rem;">
+            AMORA <span style="font-size: 0.75rem; color: #C9B79C; letter-spacing: 2px;">ATELIER</span>
+        </a>
+        <div class="ms-auto d-flex align-items-center gap-2">
+            <span class="small me-3 text-uppercase d-none d-md-inline" style="color: #C9B79C; letter-spacing: 1px; font-size: 0.7rem;">
+                Welcome, <?= htmlspecialchars($_SESSION['admin_username']) ?>
+            </span>
+            <a href="index.php" class="btn btn-sm rounded-0 px-3" style="border: 1px solid #D4AF37; color: #D4AF37; font-size: 0.72rem; letter-spacing: 1px;">VIEW STORE</a>
+            <a href="logout.php" class="btn btn-sm rounded-0 px-3" style="background-color: #8B2635; color: #FFF; font-size: 0.72rem; letter-spacing: 1px;">LOGOUT</a>
         </div>
     </div>
 </nav>
 
-<!-- Hero Section (Serenity Layout) -->
-<section id="home" class="hero-section">
-    <div class="container">
-        <p class="hero-sub">Amora Jewels</p>
-        <h1 class="hero-title">Adorn Yourself In Elegance</h1>
-
-        <div class="hero-banner-wrap">
-            <img src="assets/images/website%20image%201.jpeg" alt="Permanent Gold Bracelets">
+<div class="container-fluid px-4 my-4">
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <p class="text-uppercase mb-0" style="color: #B8860B; letter-spacing: 3px; font-size: 0.68rem;">Inventory Control</p>
+            <h2 class="mb-0" style="font-family: Georgia, 'Times New Roman', serif; color: #1E1712;">Vault Overview</h2>
         </div>
-
-        <div class="hero-meta-bar">
-            <span>Discover timeless permanent bracelets welded for everyday elegance.</span>
-            <a href="#collection" class="link-arrow">Shop Now &rarr;</a>
-        </div>
+        <button class="btn rounded-0 px-4 py-2 fw-semibold text-uppercase" style="background: linear-gradient(135deg, #D4AF37, #B8860B); color: #1E1712; letter-spacing: 1.5px; font-size: 0.75rem;" data-bs-toggle="modal" data-bs-target="#productModal" onclick="resetForm()">
+            + Add New Piece
+        </button>
     </div>
-</section>
 
-<!-- Editorial Overlapping Section -->
-<section id="about" class="editorial-section">
-    <div class="container">
-        <div class="row align-items-center g-5">
-            <div class="col-lg-6">
-                <div class="overlap-grid">
-                    <div class="overlap-frame"></div>
-                    <img src="assets/images/Gemini_Generated_Image_9ptolz9ptolz9pto.jpeg" class="overlap-img-1" alt="Amora Choose Your Charms">
-                    <img src="assets/images/website%20image2.jpeg" class="overlap-img-2" alt="Layered Gold Permanent Bracelets">
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card rounded-0 border-0 shadow-sm h-100" style="background-color: #FFFFFF; border-left: 4px solid #D4AF37 !important;">
+                <div class="card-body py-3">
+                    <small class="text-uppercase d-block mb-1" style="color: #8C7355; letter-spacing: 1.5px; font-size: 0.68rem;">Total Designs</small>
+                    <h3 class="mb-0" style="font-family: Georgia, 'Times New Roman', serif; color: #1E1712;"><?= $totalItems ?></h3>
                 </div>
             </div>
-            <div class="col-lg-6 ps-lg-5">
-                <h2 class="serif-font mb-3" style="font-size: 2.3rem; font-weight: 400; line-height: 1.25;">
-                    Exploring The Beauty<br>Of Adornments
-                </h2>
-                <p class="mb-4" style="color: var(--espresso-muted); line-height: 1.8; font-size: 0.95rem;">
-                    At Amora Jewels, every permanent bracelet, anklet, and necklace is custom-fitted to your wrist and seamlessly micro-welded without a clasp. Crafted in 14k gold filled, solid gold, and sterling silver so your shine never fades.
-                </p>
-                <a href="#collection" class="link-arrow">Read More &rarr;</a>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card rounded-0 border-0 shadow-sm h-100" style="background-color: #FFFFFF; border-left: 4px solid #1E1712 !important;">
+                <div class="card-body py-3">
+                    <small class="text-uppercase d-block mb-1" style="color: #8C7355; letter-spacing: 1.5px; font-size: 0.68rem;">Units In Vault</small>
+                    <h3 class="mb-0" style="font-family: Georgia, 'Times New Roman', serif; color: #1E1712;"><?= $totalStock ?></h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card rounded-0 border-0 shadow-sm h-100" style="background-color: #FFFFFF; border-left: 4px solid #B8860B !important;">
+                <div class="card-body py-3">
+                    <small class="text-uppercase d-block mb-1" style="color: #8C7355; letter-spacing: 1.5px; font-size: 0.68rem;">Total Vault Value</small>
+                    <h3 class="mb-0" style="font-family: Georgia, 'Times New Roman', serif; color: #B8860B;">$<?= number_format($inventoryValue, 2) ?></h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card rounded-0 border-0 shadow-sm h-100" style="background-color: #FFFFFF; border-left: 4px solid #9C6B16 !important;">
+                <div class="card-body py-3">
+                    <small class="text-uppercase d-block mb-1" style="color: #8C7355; letter-spacing: 1.5px; font-size: 0.68rem;">Low Stock Alerts</small>
+                    <h3 class="mb-0" style="font-family: Georgia, 'Times New Roman', serif; color: #9C6B16;"><?= $lowStockCount ?></h3>
+                </div>
             </div>
         </div>
     </div>
-</section>
 
-<!-- Permanent Bracelets & Products Grid -->
-<main id="collection" class="container my-5 pb-5 flex-grow-1">
-    <div class="text-center mb-5">
-        <p class="text-uppercase mb-1" style="color: var(--gold-dark); letter-spacing: 3px; font-size: 0.72rem;">Our Vault</p>
-        <h2 class="serif-font" style="font-size: 2.2rem; font-weight: 400;">Permanent Collection</h2>
-    </div>
+    <?php if ($msg): ?>
+        <div class="alert alert-success rounded-0 alert-dismissible fade show">
+            <?= htmlspecialchars($msg) ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    <?php endif; ?>
 
-    <div class="row g-4">
-        <?php if (empty($products)): ?>
-            <div class="col-12 text-center py-5">
-                <p style="color: var(--espresso-muted);">No products available right now.</p>
+    <!-- DataTable Card -->
+    <div class="card rounded-0 border-0 shadow-sm" style="background-color: #FFFFFF; border-top: 3px solid #D4AF37 !important;">
+        <div class="card-body p-4">
+            <div class="table-responsive">
+                <table id="inventoryTable" class="table table-hover align-middle">
+                    <thead style="background-color: #1E1712; color: #D4AF37; font-size: 0.78rem; letter-spacing: 1px;" class="text-uppercase">
+                        <tr>
+                            <th>SKU</th>
+                            <th>Piece Name</th>
+                            <th>Category</th>
+                            <th>Metal</th>
+                            <th>Chain</th>
+                            <th>Length</th>
+                            <th>Price</th>
+                            <th>Stock</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="small">
+                        <?php foreach ($products as $p): ?>
+                        <tr>
+                            <td><strong style="color: #1E1712;"><?= htmlspecialchars($p['sku']) ?></strong></td>
+                            <td class="fw-medium"><?= htmlspecialchars($p['name']) ?></td>
+                            <td><?= htmlspecialchars($p['category']) ?></td>
+                            <td><?= htmlspecialchars($p['metal_type']) ?></td>
+                            <td><?= htmlspecialchars($p['chain_style']) ?></td>
+                            <td><?= htmlspecialchars($p['length_inches']) ?>"</td>
+                            <td class="fw-semibold" style="color: #B8860B;">$<?= number_format($p['price'], 2) ?></td>
+                            <td><?= (int)$p['stock_qty'] ?></td>
+                            <td>
+                                <?php if ($p['status'] === 'Active'): ?>
+                                    <span class="badge rounded-0" style="background-color: #EAF3EC; color: #2D5A36; border: 1px solid #B7D7BD;">Active</span>
+                                <?php elseif ($p['status'] === 'Low Stock'): ?>
+                                    <span class="badge rounded-0" style="background-color: #FBF0D9; color: #9C6B16; border: 1px solid #E5C989;">Low Stock</span>
+                                <?php else: ?>
+                                    <span class="badge rounded-0 bg-secondary">Discontinued</span>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <button class="btn btn-sm rounded-0 px-2" style="border: 1px solid #B8860B; color: #B8860B; font-size: 0.72rem;"
+                                    onclick='editProduct(<?= json_encode($p, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'>Edit</button>
+                                <a href="actions.php?action=delete&id=<?= (int)$p['id'] ?>"
+                                    class="btn btn-sm rounded-0 px-2" style="border: 1px solid #8B2635; color: #8B2635; font-size: 0.72rem;"
+                                    onclick="return confirm('Delete this product?')">Delete</a>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
             </div>
-        <?php else: ?>
-            <?php foreach ($products as $item): ?>
-                <div class="col-md-6 col-lg-4">
-                    <div class="product-card h-100 p-4 d-flex flex-column">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="text-uppercase" style="color: var(--espresso-muted); letter-spacing: 2px; font-size: 0.68rem;">
-                                <?= htmlspecialchars($item['category']) ?>
-                            </span>
-                            <?php if ($item['status'] === 'Low Stock'): ?>
-                                <span class="badge rounded-0" style="background-color: #F6E4BE; color: #8A5D12; font-weight: 500; font-size: 0.65rem;">Low Stock</span>
-                            <?php else: ?>
-                                <span class="badge rounded-0" style="background-color: #E7EFE8; color: #2D5A36; font-weight: 500; font-size: 0.65rem;">Available</span>
-                            <?php endif; ?>
-                        </div>
+        </div>
+    </div>
+</div>
 
-                        <h5 class="serif-font mb-3" style="font-size: 1.28rem; color: var(--espresso);">
-                            <?= htmlspecialchars($item['name']) ?>
-                        </h5>
-
-                        <div class="small mb-4" style="color: var(--espresso-muted); line-height: 1.9;">
-                            <div class="d-flex justify-content-between border-bottom pb-1" style="border-color: var(--border-sand) !important;">
-                                <span>SKU</span><span style="color: var(--espresso);"><?= htmlspecialchars($item['sku']) ?></span>
-                            </div>
-                            <div class="d-flex justify-content-between border-bottom py-1" style="border-color: var(--border-sand) !important;">
-                                <span>Metal</span><span style="color: var(--espresso);"><?= htmlspecialchars($item['metal_type']) ?></span>
-                            </div>
-                            <div class="d-flex justify-content-between py-1">
-                                <span>Chain</span><span style="color: var(--espresso);"><?= htmlspecialchars($item['chain_style']) ?> (<?= htmlspecialchars($item['length_inches']) ?>")</span>
-                            </div>
-                        </div>
-
-                        <div class="mt-auto d-flex justify-content-between align-items-end pt-3" style="border-top: 1px solid var(--border-sand);">
-                            <span class="product-price">$<?= number_format($item['price'], 2) ?></span>
-                            <span class="small" style="color: var(--espresso-muted);"><?= (int)$item['stock_qty'] ?> in stock</span>
-                        </div>
+<!-- Add / Edit Modal -->
+<div class="modal fade" id="productModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form action="actions.php" method="POST" class="modal-content rounded-0 border-0" style="background-color: #FAF6F0;">
+            <input type="hidden" name="action" id="formAction" value="create">
+            <input type="hidden" name="id" id="productId" value="">
+            <div class="modal-header rounded-0" style="background-color: #1E1712; color: #D4AF37; border-bottom: 2px solid #D4AF37;">
+                <h5 class="modal-title" style="font-family: Georgia, 'Times New Roman', serif; letter-spacing: 1px;" id="modalTitle">Add New Piece</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">SKU</label>
+                        <input type="text" name="sku" id="sku" class="form-control rounded-0" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">Product Name</label>
+                        <input type="text" name="name" id="name" class="form-control rounded-0" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">Category</label>
+                        <input type="text" name="category" id="category" class="form-control rounded-0" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">Metal Type</label>
+                        <input type="text" name="metal_type" id="metal_type" class="form-control rounded-0" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">Chain Style</label>
+                        <input type="text" name="chain_style" id="chain_style" class="form-control rounded-0" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">Length (in)</label>
+                        <input type="number" step="0.01" name="length_inches" id="length_inches" class="form-control rounded-0" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">Price ($)</label>
+                        <input type="number" step="0.01" name="price" id="price" class="form-control rounded-0" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">Stock Qty</label>
+                        <input type="number" name="stock_qty" id="stock_qty" class="form-control rounded-0" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">Status</label>
+                        <select name="status" id="status" class="form-select rounded-0">
+                            <option value="Active">Active</option>
+                            <option value="Low Stock">Low Stock</option>
+                            <option value="Discontinued">Discontinued</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label text-uppercase small" style="color: #5C4B38; font-size: 0.7rem; letter-spacing: 1px;">Supplier</label>
+                        <input type="text" name="supplier" id="supplier" class="form-control rounded-0" required>
                     </div>
                 </div>
-            <?php endforeach; ?>
-        <?php endif; ?>
+            </div>
+            <div class="modal-footer" style="border-top: 1px solid #E2D2BA;">
+                <button type="button" class="btn btn-outline-secondary rounded-0 px-4" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn rounded-0 px-4 fw-semibold" style="background: linear-gradient(135deg, #D4AF37, #B8860B); color: #1E1712;">Save Piece</button>
+            </div>
+        </form>
     </div>
-</main>
+</div>
 
-<!-- Footer -->
-<footer class="serenity-footer mt-auto">
-    <div class="container d-flex flex-column flex-md-row justify-content-between align-items-center gap-2">
-        <span class="brand-mark" style="color: #F9F0E6;">Amora Jewels</span>
-        <small style="color: #E6D5C3;">&copy; <?= date('Y') ?> Amora Jewels. Fine Permanent Jewellery Studio.</small>
-    </div>
-</footer>
-
+<script src="assets/js/jquery.min.js"></script>
 <script src="assets/js/bootstrap.bundle.min.js"></script>
+<script src="assets/js/dataTables.min.js"></script>
+<script src="assets/js/dataTables.bootstrap5.min.js"></script>
+<script>
+$(document).ready(function() {
+    $('#inventoryTable').DataTable();
+});
+
+function resetForm() {
+    $('#modalTitle').text('Add New Piece');
+    $('#formAction').val('create');
+    $('#productId').val('');
+    $('form')[0].reset();
+}
+
+function editProduct(p) {
+    $('#modalTitle').text('Edit Piece');
+    $('#formAction').val('update');
+    $('#productId').val(p.id);
+    $('#sku').val(p.sku);
+    $('#name').val(p.name);
+    $('#category').val(p.category);
+    $('#metal_type').val(p.metal_type);
+    $('#chain_style').val(p.chain_style);
+    $('#length_inches').val(p.length_inches);
+    $('#price').val(p.price);
+    $('#stock_qty').val(p.stock_qty);
+    $('#supplier').val(p.supplier);
+    $('#status').val(p.status);
+    new bootstrap.Modal(document.getElementById('productModal')).show();
+}
+</script>
 </body>
 </html>

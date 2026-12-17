@@ -6,6 +6,7 @@ $dbname   = getenv('DB_NAME') ?: 'amora_jewels';
 $username = getenv('DB_USER') ?: 'root';
 $password = getenv('DB_PASS') ?: '';
 
+$pdo = null;
 try {
     $pdo = new PDO(
         "mysql:host=$host;port=$port;dbname=$dbname;charset=utf8mb4",
@@ -15,10 +16,10 @@ try {
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
-    die("Database connection failed: " . htmlspecialchars($e->getMessage()));
+    // Vercel par agar cloud DB connected na ho to site crash na ho
+    $pdo = null;
 }
 
-// Secure session settings
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'lifetime' => 0,
